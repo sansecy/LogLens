@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-EXT_ID="sansecy.loglens"
+EXT_ID="sansecy.logcatlens"
 
 # ---- 定位 code CLI：PATH 优先，其次 macOS 默认安装位置 ----
 if command -v code >/dev/null 2>&1; then
