@@ -1,0 +1,90 @@
+{
+  "name": "loglens",
+  "displayName": "LogLens",
+  "description": "Android logcat 查看器：多会话标签页、进程跟随、Android Studio 风格过滤语法",
+  "version": "1.0.0",
+  "publisher": "loglens",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sansecy/LogLens.git"
+  },
+  "keywords": [
+    "android",
+    "logcat",
+    "adb",
+    "logs",
+    "logging",
+    "android studio"
+  ],
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18"
+  },
+  "categories": [
+    "Other",
+    "Debuggers"
+  ],
+  "activationEvents": [
+    "onCommand:loglens.open",
+    "onView:loglens.view"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "loglens.open",
+        "title": "打开日志面板",
+        "category": "LogLens"
+      }
+    ],
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "loglens",
+          "title": "LogLens",
+          "icon": "media/loglens.svg"
+        }
+      ]
+    },
+    "views": {
+      "loglens": [
+        {
+          "type": "webview",
+          "id": "loglens.view",
+          "name": "LogLens"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "LogLens",
+      "properties": {
+        "loglens.adbPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "adb 可执行文件路径；留空时按 `ANDROID_HOME` / 默认 SDK 位置 / `PATH` 自动查找。修改后重启窗口生效。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "node esbuild.mjs",
+    "vscode:prepublish": "npm run compile",
+    "watch": "node esbuild.mjs --watch",
+    "test": "vitest run",
+    "smoke": "npm run compile && node dist/smoke.js",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  }
+}

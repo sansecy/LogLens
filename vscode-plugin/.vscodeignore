@@ -1,0 +1,13 @@
+src/**
+scripts/**
+dist/smoke.js
+dist/extension.js.map
+dist/web/main.js.map
+node_modules/**
+esbuild.mjs
+tsconfig.json
+vitest.config.ts
+install.sh
+*.vsix
+.vscode/**
+npm-debug.log*

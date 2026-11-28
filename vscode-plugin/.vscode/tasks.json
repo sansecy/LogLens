@@ -1,0 +1,24 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "npm: compile - vscode-plugin",
+      "type": "npm",
+      "script": "compile",
+      "path": "vscode-plugin",
+      "problemMatcher": "$esbuild",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "npm: watch - vscode-plugin",
+      "type": "npm",
+      "script": "watch",
+      "path": "vscode-plugin",
+      "problemMatcher": "$esbuild",
+      "isBackground": true
+    }
+  ]
+}

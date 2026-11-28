@@ -1,0 +1,40 @@
+# Gradle 构建产物与本地缓存
+.gradle/
+build/
+.kotlin/
+out/
+
+# 本地环境配置（SDK 路径等）
+local.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+# VS Code 插件的调试配置需要入库，反向排除
+!vscode-plugin/.vscode/
+
+# VS Code 插件构建产物
+node_modules/
+vscode-plugin/dist/
+*.vsix
+
+# 本地 AI 工具元数据（设置 / 记忆 / 会话产物，不应入库）
+.codebuddy/
+.workbuddy/
+# ZCode 工作区数据（会话计划/artifacts 等）；如需共享团队级 ZCode 配置再反向排除具体子路径
+.zcode/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 运行日志与 JVM 崩溃转储
+*.log
+hs_err_pid*
+replay_pid*
+# 临时提交消息文件
+.git-commit-msg.txt

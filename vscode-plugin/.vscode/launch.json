@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "调试 LogLens 插件",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode-plugin"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/vscode-plugin/dist/**/*.js"
+      ],
+      "preLaunchTask": "npm: compile - vscode-plugin"
+    }
+  ]
+}
