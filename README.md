@@ -93,7 +93,8 @@ code --install-extension loglens-1.0.0.vsix
 ### 发布到 VS Code Marketplace
 
 前置：在 [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage)
-用 Microsoft 账号创建发布者（Publisher ID，如 `loglens`，创建后不可改）。
+用 Microsoft 账号创建发布者（本项目 Publisher ID 为 `sansecy`，须与 package.json 的
+`publisher` 字段一致，创建后不可改）。
 注意 Azure DevOps 全局 PAT 发布通道已于 2026-12-01 退役，不要按旧教程走 PAT 流程：
 
 - **手动发布（最简单）**：`npx @vscode/vsce package --no-dependencies` 生成 vsix，
