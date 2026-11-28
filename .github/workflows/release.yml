@@ -1,5 +1,6 @@
-# 桌面版 Release：推 v* tag 触发，构建 macOS 安装包并创建 GitHub Release
-# 产物：dmg + pkg（按 Runner 架构，macos-latest 为 Apple Silicon）+ 插件 vsix 附件
+# 桌面版 Release：推 v* tag 触发，构建 macOS / Windows 安装包并创建 GitHub Release
+# Compose Desktop 打包不支持交叉平台：macOS 产物跑 macos-latest，Windows 产物跑 windows-latest
+# 产物：dmg + pkg（Apple Silicon）、exe + msi（x64）、插件 vsix（平台无关）
 name: 桌面版 Release
 
 on:
@@ -10,7 +11,8 @@ permissions:
   contents: write # 创建 Release 与上传附件
 
 jobs:
-  release:
+  # ---- macOS：dmg / pkg + 创建 Release（含平台无关的 vsix）----
+  macos:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -39,20 +41,68 @@ jobs:
         working-directory: vscode-plugin
         run: npx @vscode/vsce package --no-dependencies
 
-      - name: 创建 Release 并上传产物
+      - name: 创建 Release 并上传产物（已存在则跳过创建，仅补传）
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
           files=(build/compose/binaries/main/dmg/*.dmg build/compose/binaries/main/pkg/*.pkg vscode-plugin/*.vsix)
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "LogLens $TAG" \
-            --notes "## LogLens ${TAG}
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "LogLens $TAG" \
+              --notes "## LogLens ${TAG}
 
-          - **桌面版**：\`.dmg\`（Apple Silicon）与 \`.pkg\` 安装包，自带 JBR 运行时，无需安装 Java
-          - **VS Code 插件**：\`.vsix\` 可手动安装（\`code --install-extension <文件>\`），或从 Marketplace 安装
+            - **macOS**：\`.dmg\`（Apple Silicon）与 \`.pkg\` 安装包
+            - **Windows**：\`.exe\` 安装器与 \`.msi\`（x64）
+            - 全部自带 JRE 运行时，无需安装 Java
+            - **VS Code 插件**：\`.vsix\` 可手动安装（\`code --install-extension <文件>\`），或从 Marketplace 安装
 
-          功能与安装说明见 [README](https://github.com/${GITHUB_REPOSITORY}#readme)。" \
-            "${files[@]}"
+            功能与安装说明见 [README](https://github.com/${GITHUB_REPOSITORY}#readme)。" \
+              "${files[@]}"
+          fi
+
+  # ---- Windows：exe / msi（jpackage 需要 WiX，GitHub 托管 Windows Runner 已预装）----
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 构建桌面版安装包（exe / msi）
+        run: .\gradlew.bat packageDistributionForCurrentOS
+
+      - name: 等待 macOS job 创建 Release（最长 20 分钟）
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for i in $(seq 1 60); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release 已存在"
+              exit 0
+            fi
+            echo "等待 Release 创建…（$i/60）"
+            sleep 20
+          done
+          echo "Release 超时未创建" >&2
+          exit 1
+
+      - name: 上传 Windows 产物到 Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(build/compose/binaries/main/exe/*.exe build/compose/binaries/main/msi/*.msi)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
