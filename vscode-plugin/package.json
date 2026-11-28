@@ -1,6 +1,6 @@
 {
   "name": "logcatlens",
-  "displayName": "LogLens",
+  "displayName": "LogLens for Android",
   "description": "Android logcat 查看器：多会话标签页、进程跟随、Android Studio 风格过滤语法",
   "version": "1.0.0",
   "publisher": "sansecy",
