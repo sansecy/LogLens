@@ -1,0 +1,42 @@
+# VS Code 插件发布到 Marketplace：基于 Trusted Publishing（OIDC），无需 PAT
+#
+# 启用前置（一次性）：
+# 1. 在 marketplace.visualstudio.com/manage 创建发布者 loglens
+# 2. 发布者管理页 → Trusted Publishing → 创建策略，绑定本仓库与本工作流文件
+#    （.github/workflows/publish-marketplace.yml）
+# 3. 仓库 Settings → Secrets and variables → Actions → Variables 新增
+#    ENABLE_MARKETPLACE_PUBLISH = true（未设置时本工作流自动跳过，不会出现红色失败）
+#
+# 发版流程：改 vscode-plugin/package.json 的 version → 提交 → 打 v* tag → 推送
+name: 发布 VS Code 插件到 Marketplace
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # Trusted Publishing（OIDC）必需
+
+concurrency:
+  group: marketplace-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: vars.ENABLE_MARKETPLACE_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: vscode-plugin/package-lock.json
+
+      - name: 发布当前 package.json 版本到 Marketplace
+        working-directory: vscode-plugin
+        run: npx @vscode/vsce publish --oidc

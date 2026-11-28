@@ -1,0 +1,54 @@
+# 桌面版 Release：推 v* tag 触发，构建 macOS 安装包并创建 GitHub Release
+# 产物：dmg + pkg（按 Runner 架构，macos-latest 为 Apple Silicon）+ 插件 vsix 附件
+name: 桌面版 Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # 创建 Release 与上传附件
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21" # 与打包 JDK 一致，避免 UnsupportedClassVersionError
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: vscode-plugin/package-lock.json
+
+      # 不在此处跑 ./gradlew test：ui.LogListTest 存在时序脆弱用例，避免发布被 flaky 卡住
+      - name: 构建桌面版安装包（dmg / pkg）
+        run: ./gradlew packageDistributionForCurrentOS
+
+      - name: 打包 VS Code 插件 vsix（vscode:prepublish 自动编译）
+        working-directory: vscode-plugin
+        run: npx @vscode/vsce package --no-dependencies
+
+      - name: 创建 Release 并上传产物
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(build/compose/binaries/main/dmg/*.dmg build/compose/binaries/main/pkg/*.pkg vscode-plugin/*.vsix)
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "LogLens $TAG" \
+            --notes "## LogLens ${TAG}
+
+          - **桌面版**：\`.dmg\`（Apple Silicon）与 \`.pkg\` 安装包，自带 JBR 运行时，无需安装 Java
+          - **VS Code 插件**：\`.vsix\` 可手动安装（\`code --install-extension <文件>\`），或从 Marketplace 安装
+
+          功能与安装说明见 [README](https://github.com/${GITHUB_REPOSITORY}#readme)。" \
+            "${files[@]}"
