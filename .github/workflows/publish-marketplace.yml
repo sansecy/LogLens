@@ -37,6 +37,10 @@ jobs:
           cache: npm
           cache-dependency-path: vscode-plugin/package-lock.json
 
+      - name: 安装插件依赖（prepublish 编译需要 esbuild 等 devDependencies）
+        working-directory: vscode-plugin
+        run: npm ci
+
       - name: 发布当前 package.json 版本到 Marketplace
         working-directory: vscode-plugin
         run: npx @vscode/vsce publish --oidc

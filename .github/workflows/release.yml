@@ -31,6 +31,10 @@ jobs:
       - name: 构建桌面版安装包（dmg / pkg）
         run: ./gradlew packageDistributionForCurrentOS
 
+      - name: 安装插件依赖（prepublish 编译需要 esbuild 等 devDependencies）
+        working-directory: vscode-plugin
+        run: npm ci
+
       - name: 打包 VS Code 插件 vsix（vscode:prepublish 自动编译）
         working-directory: vscode-plugin
         run: npx @vscode/vsce package --no-dependencies
