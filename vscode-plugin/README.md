@@ -37,7 +37,8 @@
 插件按 `ANDROID_HOME` → macOS 默认 SDK 位置 → `PATH` 顺序自动查找；
 找不到时在设置中指定 `loglens.adbPath`（修改后重启窗口生效）。
 
-无需安装 Java——插件是纯 Node 实现，adb 走子进程。
+无需安装 Java——插件是纯 Node 实现，默认以 adb 协议直连 adb server（自实现协议层，非逐条子进程），
+连接失败时自动回退到 adb 子进程。
 
 ## 使用
 
@@ -100,7 +101,9 @@ Install [Android platform-tools](https://developer.android.com/tools/releases/pl
 The extension looks it up via `ANDROID_HOME` → the macOS default SDK location → `PATH`;
 if not found, set `loglens.adbPath` in Settings (takes effect after a window reload).
 
-No Java required — the extension is pure Node.js and adb runs as a child process.
+No Java required — the extension is pure Node.js and talks the adb wire protocol to the adb server directly
+(a self-implemented protocol layer, not one child process per command), falling back to `adb` subprocesses
+automatically when the direct connection fails.
 
 ### Usage
 

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { AdbClient } from './adb/AdbClient'
+import { createAdbTransport } from './adb/createAdbTransport'
 import { LanguageRef, Lang, resolveAuto, t } from './core/Strings'
 import { LensHost } from './LensHost'
 import { SessionManager } from './session/SessionManager'
@@ -12,9 +12,10 @@ function readLanguage(): Lang {
   return resolveAuto(vscode.env.language)
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+/** activate 改为异步：探测协议直连可用性后再启动会话（对应桌面版启动时初始化 AdblibTransport） */
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const adbPath = vscode.workspace.getConfiguration('loglens').get<string>('adbPath') ?? ''
-  const adb = new AdbClient(adbPath || undefined)
+  const adb = await createAdbTransport(adbPath || undefined)
   const store = new SettingsStore(context.globalState)
   const saved = store.load()
 

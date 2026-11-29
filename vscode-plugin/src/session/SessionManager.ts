@@ -1,9 +1,9 @@
 /**
- * 应用级会话管理（自 Kotlin SessionManager.kt 移植）：持有共享 AdbClient，
+ * 应用级会话管理（自 Kotlin SessionManager.kt 移植）：持有共享 AdbTransport，
  * 管理多个相互独立的 Session 会话，统一轮询设备列表并广播给各会话。
  * 仅本类负责关闭 adb 客户端。
  */
-import { AdbClient } from '../adb/AdbClient'
+import { AdbTransport } from '../adb/AdbTransport'
 import { DeviceInfo } from '../core/LogEntry'
 import { LanguageRef, Msg, msg, t } from '../core/Strings'
 import { Session, SessionConfig } from './Session'
@@ -29,7 +29,7 @@ export class SessionManager {
   private nameCounter = 0
 
   constructor(
-    private readonly adb: AdbClient,
+    private readonly adb: AdbTransport,
     private readonly langRef: LanguageRef,
   ) {}
 

@@ -3,7 +3,7 @@
  * 设备附着/断开、进程列表与重启跟随、日志流生命周期、清屏/清缓冲。
  * 设备列表由 SessionManager 统一轮询并广播。
  */
-import { AdbClient } from '../adb/AdbClient'
+import { AdbTransport } from '../adb/AdbTransport'
 import {
   ALL_LEVELS, createEntry, DeviceInfo, LogLevel, logLevelFromChar,
   LogEntry, ProcessInfo, deviceDisplayName,
@@ -37,7 +37,7 @@ export interface SessionConfig {
 }
 
 export interface SessionDeps {
-  adb: AdbClient
+  adb: AdbTransport
   /** 当前生效语言（落库的 marker 条目按产生时语言翻译） */
   langRef: LanguageRef
 }
@@ -77,7 +77,7 @@ export class Session {
   /** 任一状态变化时通知宿主（界面推送/持久化），由 SessionManager 接线 */
   onChanged: (() => void) | null = null
 
-  private readonly adb: AdbClient
+  private readonly adb: AdbTransport
   private readonly langRef: LanguageRef
   private streamCancel: (() => void) | null = null
   private followTimer: ReturnType<typeof setInterval> | null = null

@@ -9,19 +9,14 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { AdbTransport, LogStreamHandlers } from './AdbTransport'
 import { parseDeviceLine, parsePsOutput } from '../core/AdbOutputParser'
-import { DeviceInfo, LogEntry, LogLevel, ProcessInfo } from '../core/LogEntry'
+import { DeviceInfo, LogLevel, ProcessInfo } from '../core/LogEntry'
 import { parseThreadtimeLine } from '../core/ThreadtimeParser'
-
-export interface LogStreamHandlers {
-  onEntry: (entry: LogEntry) => void
-  /** 流结束（进程退出/设备断开）；主动取消不触发 */
-  onEnd: (error: string | null) => void
-}
 
 const EXEC_TIMEOUT_MS = 15_000
 
-export class AdbClient {
+export class AdbClient implements AdbTransport {
   readonly adbExecutable: string
   private readonly streams = new Set<ChildProcessWithoutNullStreams>()
 

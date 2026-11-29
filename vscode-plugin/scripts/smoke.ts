@@ -1,12 +1,18 @@
 /**
- * 无头冒烟验证（对应桌面版 --smoke）：列出设备并截取若干条日志后退出。
+ * 无头冒烟验证（对应桌面版 --smoke）：走真实装配链（createAdbTransport 的
+ * 协议直连→子进程回退），列出设备并截取若干条日志后退出。
  * 运行：npm run smoke（先 compile）；退出码 0=通过 2=无设备 3=未收到日志。
  */
 import { AdbClient } from '../src/adb/AdbClient'
+import { AdbProtocolClient } from '../src/adb/AdbProtocolClient'
+import { createAdbTransport } from '../src/adb/createAdbTransport'
 
 async function main(): Promise<number> {
-  const adb = new AdbClient()
+  const adb = await createAdbTransport()
   console.log('[smoke] adb =', adb.adbExecutable)
+  console.log('[smoke] 传输实现 =', adb instanceof AdbProtocolClient
+    ? '协议直连（AdbProtocolClient）'
+    : adb instanceof AdbClient ? '子进程（AdbClient）' : adb.constructor.name)
 
   const devices = await adb.listDevices()
   console.log(`[smoke] 发现设备 ${devices.length} 台`)

@@ -1,5 +1,26 @@
 # LogLens 更新日志 / Changelog
 
+## 1.0.4（2026-11-30）
+
+**中文**
+
+- **adb 协议直连**（自实现 Node 版 adblib 等价层）：插件默认直连本机 adb server（端口 5037 文本协议），
+  不再为每条命令启动 adb 子进程；设备列表、进程列表、清缓冲与 logcat 实时流全部走协议通道
+- **自动回退**：启动时探测协议通道，adb 缺失或 server 拉起失败自动回退到子进程实现（与桌面版
+  adblib → 子进程回退链对齐）；连接被拒时也会自动拉起 server 后重试
+- 状态栏传输标识区分链路：直连显示 `adblib · adb路径`，子进程显示 adb 路径
+
+**English**
+
+- **Direct adb protocol connection** (self-implemented Node equivalent of adblib): the extension now talks
+  to the local adb server over its wire protocol (port 5037) instead of spawning an `adb` subprocess per
+  command; device list, process list, buffer clearing and the live logcat stream all use the protocol channel
+- **Automatic fallback**: the protocol channel is probed at startup; on a missing adb binary or a failed
+  server start-up the extension falls back to the subprocess implementation (mirroring the desktop's
+  adblib → subprocess fallback chain); a refused connection also auto-starts the server and retries
+- The status bar now distinguishes the active transport: `adblib · adb-path` for direct protocol,
+  the adb path alone for subprocess
+
 ## 1.0.3（2026-11-30）
 
 **中文**
