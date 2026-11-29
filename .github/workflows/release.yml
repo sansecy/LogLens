@@ -1,6 +1,10 @@
 # 桌面版 Release：推 v* tag 触发，构建 macOS / Windows 安装包并创建 GitHub Release
 # Compose Desktop 打包不支持交叉平台：macOS 产物跑 macos-latest，Windows 产物跑 windows-latest
 # 产物：dmg + pkg（Apple Silicon）、exe + msi（x64）、插件 vsix（平台无关）
+#
+# 注意：重指向（删了再推）tag 时，GitHub 会在删除后约 5 分钟异步级联删除"当时存在或
+# 随后创建"的同 tag 名 Release——重跑工作流新建的 Release 会被迟到的级联删掉。
+# 正确姿势：删 tag 后至少等 5-10 分钟再重推，让级联先落空。
 name: 桌面版 Release
 
 on:
