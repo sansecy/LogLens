@@ -5,6 +5,7 @@
  */
 import { AdbClient } from '../adb/AdbClient'
 import { DeviceInfo } from '../core/LogEntry'
+import { LanguageRef, Msg, msg, t } from '../core/Strings'
 import { Session, SessionConfig } from './Session'
 
 export class SessionManager {
@@ -19,7 +20,7 @@ export class SessionManager {
 
   devices: DeviceInfo[] = []
 
-  adbError: string | null = null
+  adbError: Msg | null = null
 
   /** 任一会话/设备状态变化时通知宿主 */
   onChanged: (() => void) | null = null
@@ -27,7 +28,10 @@ export class SessionManager {
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private nameCounter = 0
 
-  constructor(private readonly adb: AdbClient) {}
+  constructor(
+    private readonly adb: AdbClient,
+    private readonly langRef: LanguageRef,
+  ) {}
 
   start(configs: SessionConfig[] = [], savedActiveIndex = 0): void {
     if (configs.length === 0) {
@@ -95,12 +99,12 @@ export class SessionManager {
       this.devices = list
       this.adbError = null
       for (const session of this.sessions) session.onDevicesChanged(list)
-      if (!silent) this.sessions[this.activeIndex]?.setStatus(`已刷新设备列表：${list.length} 台`)
+      if (!silent) this.sessions[this.activeIndex]?.setStatus(msg('msg.devicesRefreshed', list.length))
       this.touch()
     } catch (e) {
       // 瞬时失败保留上次列表，避免把全部会话误判为设备断开
       const message = e instanceof Error ? e.message : String(e)
-      this.adbError = `adb 不可用：${message}`
+      this.adbError = msg('msg.adbUnavailable', message)
       if (!silent) this.sessions[this.activeIndex]?.setStatus(this.adbError)
       this.touch()
     }
@@ -119,8 +123,8 @@ export class SessionManager {
 
   private newSession(config: SessionConfig | null): Session {
     this.nameCounter++
-    const name = config?.name?.trim() || `会话 ${this.nameCounter}`
-    const session = new Session({ adb: this.adb }, config)
+    const name = config?.name?.trim() || t(this.langRef.lang, 'session.defaultName', this.nameCounter)
+    const session = new Session({ adb: this.adb, langRef: this.langRef }, config)
     session.name = name
     session.onChanged = () => this.touch()
     return session

@@ -9,6 +9,7 @@ import {
   LogEntry, ProcessInfo, deviceDisplayName,
 } from '../core/LogEntry'
 import { LogRepository } from '../core/LogRepository'
+import { LanguageRef, Msg, msg, t } from '../core/Strings'
 
 /** 进程重启跟随用的标记条目（对应 Kotlin AppViewModel.marker） */
 function markerEntry(text: string): LogEntry {
@@ -37,6 +38,8 @@ export interface SessionConfig {
 
 export interface SessionDeps {
   adb: AdbClient
+  /** 当前生效语言（落库的 marker 条目按产生时语言翻译） */
+  langRef: LanguageRef
 }
 
 let nextSessionUid = 1
@@ -67,7 +70,7 @@ export class Session {
    */
   private readonly packageCache = new Map<number, string>()
 
-  statusMessage: string | null = null
+  statusMessage: Msg | null = null
 
   readonly repository = new LogRepository()
 
@@ -75,11 +78,13 @@ export class Session {
   onChanged: (() => void) | null = null
 
   private readonly adb: AdbClient
+  private readonly langRef: LanguageRef
   private streamCancel: (() => void) | null = null
   private followTimer: ReturnType<typeof setInterval> | null = null
 
   constructor(deps: SessionDeps, config?: Partial<SessionConfig> | null) {
     this.adb = deps.adb
+    this.langRef = deps.langRef
     this.uid = `s${nextSessionUid++}`
     this.name = config?.name?.trim() ?? ''
     this.desiredSerial = config?.deviceSerial ?? null
@@ -158,7 +163,7 @@ export class Session {
 
   clearLocalLogs(): void {
     this.repository.clear()
-    this.setStatus('已清空本地日志')
+    this.setStatus(msg('msg.clearedLocal'))
   }
 
   clearDeviceBuffer(): void {
@@ -167,10 +172,10 @@ export class Session {
     this.adb.clearLogcat(device.serial)
       .then(() => {
         this.repository.clear()
-        this.setStatus('已清除设备 logcat 缓冲')
+        this.setStatus(msg('msg.deviceBufferCleared'))
       })
       .catch((e: unknown) => {
-        this.setStatus(`清除设备缓冲失败：${errorMessage(e)}`)
+        this.setStatus(msg('msg.deviceBufferClearFailed', errorMessage(e)))
       })
   }
 
@@ -215,7 +220,7 @@ export class Session {
     this.repository.clear()
     this.startLogStream()
     this.refreshProcesses()
-    this.setStatus(`已连接 ${deviceDisplayName(device)}`)
+    this.setStatus(msg('msg.connected', deviceDisplayName(device)))
   }
 
   private detachDevice(): void {
@@ -226,7 +231,7 @@ export class Session {
     this.streamCancel = null
     this.stopFollow()
     this.repository.clear()
-    this.setStatus(this.desiredSerial ? '设备已断开' : '无设备')
+    this.setStatus(this.desiredSerial ? msg('msg.deviceDisconnected') : msg('msg.noDevice'))
   }
 
   // ---- 进程管理 ----
@@ -249,7 +254,7 @@ export class Session {
         this.touch()
       })
       .catch((e: unknown) => {
-        if (!silent) this.setStatus(`获取进程列表失败：${errorMessage(e)}`)
+        if (!silent) this.setStatus(msg('msg.processListFailed', errorMessage(e)))
       })
   }
 
@@ -285,7 +290,8 @@ export class Session {
             newPid !== null && newPid !== targetPid
             && this.selectedProcess?.name === process.name
           ) {
-            this.repository.add(markerEntry(`进程 ${process.name} 已重启，重新锁定 PID=${newPid}`))
+            // marker 是落库数据，按产生时的语言翻译，不随切换追溯
+            this.repository.add(markerEntry(t(this.langRef.lang, 'msg.processRestarted', process.name, newPid)))
             this.selectedProcess = { pid: newPid, name: process.name }
             this.processes = this.processes.map(p =>
               p.name === process.name ? { pid: newPid, name: p.name } : p,
@@ -319,13 +325,13 @@ export class Session {
     this.streamCancel = this.adb.streamLogcat(device.serial, pid, {
       onEntry: entry => this.repository.add(entry),
       onEnd: error => {
-        if (error) this.setStatus(`日志流中断：${error}`)
+        if (error) this.setStatus(msg('msg.streamBroken', error))
       },
     })
   }
 
-  /** 状态栏消息（宿主与测试均需设置，如"已刷新设备列表"） */
-  setStatus(message: string): void {
+  /** 状态栏消息（宿主与测试均需设置，如"已刷新设备列表"）；Msg 展示时按当前语言翻译 */
+  setStatus(message: Msg): void {
     this.statusMessage = message
     this.touch()
   }

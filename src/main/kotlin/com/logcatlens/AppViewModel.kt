@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.logcatlens.adb.AdbTransport
+import com.logcatlens.i18n.Msg
+import com.logcatlens.i18n.Strings
+import com.logcatlens.i18n.msg
 import com.logcatlens.log.LogRepository
 import com.logcatlens.model.DeviceInfo
 import com.logcatlens.model.LogEntry
@@ -26,7 +29,7 @@ class AppViewModel(
     private val scope: CoroutineScope,
     val transport: AdbTransport,
     val repository: LogRepository,
-    name: String = "会话 1",
+    name: String = Strings.t("session.defaultName", 1),
     deviceSerial: String? = null,
     query: String = "",
     regexMode: Boolean = false,
@@ -66,7 +69,7 @@ class AppViewModel(
     // ---- 视图状态 ----
     var paused by mutableStateOf(paused)
     var autoScroll by mutableStateOf(autoScroll)
-    var statusMessage by mutableStateOf<String?>(null)
+    var statusMessage by mutableStateOf<Msg?>(null)
 
     // ---- 查找栏（Ctrl+F 独立查找：不隐藏行，高亮+跳转定位；瞬态不进 SessionConfig） ----
     var findOpen by mutableStateOf(false)
@@ -157,7 +160,7 @@ class AppViewModel(
         repository.clear()
         startLogStream()
         refreshProcesses()
-        statusMessage = "已连接 ${device.displayName}"
+        statusMessage = msg("msg.connected", device.displayName)
     }
 
     private fun detachDevice() {
@@ -167,7 +170,7 @@ class AppViewModel(
         logJob?.cancel()
         followJob?.cancel()
         repository.clear()
-        statusMessage = if (desiredSerial == null) "无设备" else "设备已断开"
+        statusMessage = if (desiredSerial == null) msg("msg.noDevice") else msg("msg.deviceDisconnected")
     }
 
     // ---- 进程管理 ----
@@ -189,7 +192,7 @@ class AppViewModel(
                     selectedProcess = list.firstOrNull { it.pid == selected.pid } ?: selected
                 }
             } catch (e: Exception) {
-                if (!silent) statusMessage = "获取进程列表失败：${e.message}"
+                if (!silent) statusMessage = msg("msg.processListFailed", e.message ?: "")
             }
         }
     }
@@ -217,7 +220,8 @@ class AppViewModel(
                 try {
                     val newPid = transport.pidOf(device.serial, process.name)
                     if (newPid != null && newPid != targetPid) {
-                        repository.add(marker("进程 ${process.name} 已重启，重新锁定 PID=$newPid"))
+                        // marker 是落库数据，按产生时的语言翻译，不随切换追溯
+                        repository.add(marker(Strings.t("msg.processRestarted", process.name, newPid)))
                         selectedProcess = ProcessInfo(newPid, process.name)
                         processes = processes.map { if (it.name == process.name) ProcessInfo(newPid, it.name) else it }
                         // 视图过滤随 selectedProcess.pid 自动跟随新进程，无需重启日志流
@@ -244,7 +248,7 @@ class AppViewModel(
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    statusMessage = "日志流中断：${e.message}"
+                    statusMessage = msg("msg.streamBroken", e.message ?: "")
                 }
             }
         }
@@ -278,7 +282,7 @@ class AppViewModel(
 
     fun clearLocalLogs() {
         repository.clear()
-        statusMessage = "已清空本地日志"
+        statusMessage = msg("msg.clearedLocal")
     }
 
     fun clearDeviceBuffer() {
@@ -287,9 +291,9 @@ class AppViewModel(
             try {
                 transport.clearLogcat(device.serial)
                 repository.clear()
-                statusMessage = "已清除设备 logcat 缓冲"
+                statusMessage = msg("msg.deviceBufferCleared")
             } catch (e: Exception) {
-                statusMessage = "清除设备缓冲失败：${e.message}"
+                statusMessage = msg("msg.deviceBufferClearFailed", e.message ?: "")
             }
         }
     }
@@ -299,11 +303,11 @@ class AppViewModel(
     /** 导出给定条目为 txt，返回保存路径（取消返回 null） */
     fun exportLogs(entries: List<LogEntry>): String? {
         if (entries.isEmpty()) {
-            statusMessage = "没有可导出的日志"
+            statusMessage = msg("msg.exportNone")
             return null
         }
         val chooser = JFileChooser().apply {
-            dialogTitle = "导出日志"
+            dialogTitle = Strings.t("msg.exportTitle")
             selectedFile = java.io.File("loglens-${System.currentTimeMillis()}.txt")
         }
         val chosen = arrayOfNulls<java.io.File>(1)
@@ -321,10 +325,10 @@ class AppViewModel(
                     }
                 }
             }
-            statusMessage = "已导出 ${entries.size} 条日志到 ${file.absolutePath}"
+            statusMessage = msg("msg.exportDone", entries.size, file.absolutePath)
             return file.absolutePath
         } catch (e: Exception) {
-            statusMessage = "导出失败：${e.message}"
+            statusMessage = msg("msg.exportFailed", e.message ?: "")
             return null
         }
     }

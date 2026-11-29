@@ -15,6 +15,7 @@ import { parseQuery, applyFilter } from './core/LogFilter'
 import {
   ALL_LEVELS, LogLevel, LogEntry, logLevelFromChar, ProcessInfo, DeviceInfo, toCompact,
 } from './core/LogEntry'
+import { LanguageRef, Lang, Msg, msg, t, tMsg } from './core/Strings'
 import { SessionManager } from './session/SessionManager'
 import { Session } from './session/Session'
 import { SettingsStore } from './SettingsStore'
@@ -32,13 +33,15 @@ interface SessionMetaPayload {
   selectedProcess: ProcessInfo | null
   processes: ProcessInfo[]
   packages: Record<number, string>
-  statusMessage: string | null
+  statusMessage: Msg | null
 }
 
 interface MetaPayload {
   type: 'meta'
+  /** 当前生效语言（webview 据此翻译全部界面文案） */
+  language: Lang
   adbExecutable: string
-  adbError: string | null
+  adbError: Msg | null
   devices: DeviceInfo[]
   activeIndex: number
   sessions: SessionMetaPayload[]
@@ -99,9 +102,15 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     private readonly manager: SessionManager,
     private readonly store: SettingsStore,
     private readonly adbExecutable: string,
+    private readonly langRef: LanguageRef,
   ) {
     manager.onChanged = () => this.scheduleMetaBroadcast()
     this.syncRepositoryListeners()
+  }
+
+  /** loglens.language 变更后由 extension.ts 调用：广播新语言，webview 即时翻转文案 */
+  onLanguageChanged(): void {
+    this.scheduleMetaBroadcast()
   }
 
   // ---- 入口一：编辑器标签页面板 ----
@@ -162,8 +171,8 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     const js = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'web', 'main.js'))
     const css = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'web', 'styles.css'))
     const nonce = Math.random().toString(36).slice(2)
-    return `<!DOCTYPE html>
-<html lang="zh">
+	return `<!DOCTYPE html>
+<html lang="${this.langRef.lang}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy"
@@ -228,6 +237,7 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     const manager = this.manager
     return {
       type: 'meta',
+      language: this.langRef.lang,
       adbExecutable: this.adbExecutable,
       adbError: manager.adbError,
       devices: manager.devices,
@@ -337,7 +347,7 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     if (!session) return
     const filter = parseQuery(query, regexMode)
     if (filter.kind === 'invalid') {
-      session.setStatus(`过滤条件无效：${filter.message}`)
+      session.setStatus(msg('msg.invalidFilter', tMsg(this.langRef.lang, filter.message)))
       return
     }
     const levels = new Set(
@@ -354,12 +364,12 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     }
     const filtered = applyFilter(session.repository.entries, matcher, levels)
     if (filtered.length === 0) {
-      session.setStatus('没有可导出的日志')
+      session.setStatus(msg('msg.exportNone'))
       return
     }
     const target = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.file(`loglens-${Date.now()}.txt`),
-      filters: { '文本文件': ['txt'] },
+      filters: { [t(this.langRef.lang, 'export.filterType')]: ['txt'] },
     })
     if (!target) return
     const lines = filtered.map(e =>
@@ -367,9 +377,9 @@ export class LensHost implements vscode.Disposable, vscode.WebviewViewProvider {
     )
     try {
       await vscode.workspace.fs.writeFile(target, Buffer.from(`${lines.join('\n')}\n`, 'utf8'))
-      session.setStatus(`已导出 ${filtered.length} 条日志到 ${target.fsPath}`)
+      session.setStatus(msg('msg.exportDone', filtered.length, target.fsPath))
     } catch (e) {
-      session.setStatus(`导出失败：${e instanceof Error ? e.message : String(e)}`)
+      session.setStatus(msg('msg.exportFailed', e instanceof Error ? e.message : String(e)))
     }
   }
 

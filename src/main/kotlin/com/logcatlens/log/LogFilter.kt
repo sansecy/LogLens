@@ -1,5 +1,7 @@
 package com.logcatlens.log
 
+import com.logcatlens.i18n.Msg
+import com.logcatlens.i18n.msg
 import com.logcatlens.model.LogEntry
 import com.logcatlens.model.LogLevel
 
@@ -17,8 +19,8 @@ object LogFilter {
         /** @property matcher 全部条件通过才返回 true */
         data class Valid(val matcher: (LogEntry) -> Boolean) : Result
 
-        /** 解析失败（如非法正则），UI 应提示且不过滤 */
-        data class Invalid(val message: String) : Result
+        /** 解析失败（如非法正则），UI 应提示且不过滤；消息为语言无关的 Msg，展示方按当前语言翻译 */
+        data class Invalid(val message: Msg) : Result
     }
 
     private val supportedKeys = setOf("tag", "msg", "pid")
@@ -38,10 +40,10 @@ object LogFilter {
             }
             val predicate = try {
                 parseToken(body, regexMode)
-            } catch (e: IllegalArgumentException) {
-                return Result.Invalid(e.message ?: "条件解析失败: $body")
+            } catch (_: IllegalArgumentException) {
+                return Result.Invalid(msg("filter.invalidRegex", body))
             }
-            predicate ?: return Result.Invalid("无法解析条件: $body（支持 tag:/msg:/pid: 或纯文本）")
+            predicate ?: return Result.Invalid(msg("filter.unparsedCondition", body))
             predicates += predicate
             negations += negated
         }
@@ -144,7 +146,7 @@ object LogFilter {
             val regex = try {
                 Regex(value, RegexOption.IGNORE_CASE)
             } catch (e: Exception) {
-                throw IllegalArgumentException("非法正则: $value")
+                throw IllegalArgumentException("invalid regex: $value")
             }
             return { entry -> regex.containsMatchIn(field(entry)) }
         }

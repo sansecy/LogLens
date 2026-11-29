@@ -7,6 +7,7 @@
  */
 import { applyFilter, parseQuery } from '../core/LogFilter'
 import { findMatchedIndices, matchRanges } from '../core/LogSearch'
+import { Lang, Msg, resolveAuto, t, tMsg } from '../core/Strings'
 import {
   ALL_LEVELS,
   deviceDisplayName,
@@ -54,13 +55,15 @@ interface SessionMeta {
   selectedProcess: ProcessInfo | null
   processes: ProcessInfo[]
   packages: Record<number, string>
-  statusMessage: string | null
+  statusMessage: Msg | null
 }
 
 interface MetaPayload {
   type: 'meta'
+  /** 当前生效语言（宿主按 loglens.language 设置解析） */
+  language: Lang
   adbExecutable: string
-  adbError: string | null
+  adbError: Msg | null
   devices: DeviceInfo[]
   activeIndex: number
   sessions: SessionMeta[]
@@ -94,6 +97,8 @@ type InboundMessage = MetaPayload | SyncPayload | {
 // ---- 本地状态 ----
 let meta: MetaPayload | null = null
 let currentUid = ''
+/** 当前语言：宿主在 meta/sync 中下发；首帧先用 webview 环境语言，避免英文用户看到中文闪屏 */
+let lang: Lang = resolveAuto(navigator.language)
 const view = {
   query: '',
   regexMode: false,
@@ -104,7 +109,7 @@ const view = {
 let entries: LogEntry[] = []
 let trimmedCount = 0
 let filtered: LogEntry[] = []
-let filterError: string | null = null
+let filterError: Msg | null = null
 /** recompute 时实际使用的进程过滤 pid，用于检测 meta 推送中的变化 */
 let filterPid: number | null = null
 let scrollTop = 0
@@ -143,12 +148,13 @@ deviceDd.append(deviceLabel, el('span', 'field-arrow', '▾'))
 
 const queryInput = document.createElement('input')
 queryInput.className = 'query-input'
-queryInput.placeholder = '过滤：tag:xxx  msg:xxx  pid:123  -tag:排除  "纯文本"（空格分隔多条件 AND）'
+queryInput.placeholder = t(lang, 'filter.placeholder')
 
 const regexLabel = el('label', 'regex-toggle')
 const regexBox = document.createElement('input')
 regexBox.type = 'checkbox'
-regexLabel.append(regexBox, el('span', undefined, '正则'))
+const regexText = el('span', undefined, t(lang, 'regex.label'))
+regexLabel.append(regexBox, regexText)
 
 const row1 = el('div', 'toolbar')
 row1.append(deviceDd, queryInput, regexLabel)
@@ -156,8 +162,8 @@ row1.append(deviceDd, queryInput, regexLabel)
 const processDd = el('div', 'field')
 const processLabel = el('span', 'field-label')
 processDd.append(processLabel, el('span', 'field-arrow', '▾'))
-const refreshProcBtn = el('button', 'chip', '刷新进程')
-const clearDevBtn = el('button', 'chip', '清设备缓冲')
+const refreshProcBtn = el('button', 'chip', t(lang, 'action.refreshProcesses'))
+const clearDevBtn = el('button', 'chip', t(lang, 'action.clearDeviceBuffer'))
 const countEl = el('span', 'count')
 const errEl = el('span', 'filter-error')
 errEl.style.display = 'none'
@@ -196,14 +202,14 @@ const scroller = el('div', 'scroller')
 const vspace = el('div', 'vspace')
 const rowsEl = el('div', 'rows')
 scroller.append(vspace, rowsEl)
-const emptyEl = el('div', 'empty', '等待日志…（连接设备后自动开始）')
-const followBtn = el('div', 'follow-btn', '↓ 跟随最新')
+const emptyEl = el('div', 'empty', t(lang, 'empty.waiting'))
+const followBtn = el('div', 'follow-btn', t(lang, 'follow.latest'))
 followBtn.style.display = 'none'
 
 // 查找栏：浮动在日志区右上（浏览器查找样式），不参与过滤、不隐藏行
 const findInput = document.createElement('input')
 findInput.className = 'find-input'
-findInput.placeholder = '查找（Enter 下一个，Shift+Enter 上一个）'
+findInput.placeholder = t(lang, 'find.placeholder')
 const findCountEl = el('span', 'find-count')
 const findPrevBtn = el('div', 'icon-btn find-btn', '↑')
 const findNextBtn = el('div', 'icon-btn find-btn', '↓')
@@ -238,6 +244,7 @@ window.addEventListener('message', e => {
 
 function onSync(msg: SyncPayload): void {
   meta = msg.meta
+  lang = msg.meta.language ?? lang
   currentUid = msg.active.uid
   view.query = msg.active.view.query
   view.regexMode = msg.active.view.regexMode
@@ -266,6 +273,12 @@ function onMeta(msg: MetaPayload): void {
   // 激活会话的进程选择变化 → 视图过滤需要重算
   const pid = sessionMeta()?.selectedProcess?.pid ?? null
   if (pid !== filterPid) scheduleRecompute()
+  // 语言变化 → 全量刷新（静态节点文案、空态、计数、状态栏一起翻转）
+  if (msg.language && msg.language !== lang) {
+    lang = msg.language
+    renderAll()
+    return
+  }
   renderTabs()
   renderToolbars()
   renderStatus()
@@ -349,14 +362,14 @@ function updateEmptyState(): void {
   const session = sessionMeta()
   let text: string
   if (!session?.selectedDevice) {
-    text = '等待日志…（连接设备后自动开始）'
+    text = t(lang, 'empty.waiting')
   } else if (entries.length === 0) {
-    text = '已连接设备，等待日志输出…'
+    text = t(lang, 'empty.connected')
   } else {
     const proc = session.selectedProcess
     text = proc && !entries.some(e => e.pid === proc.pid)
-      ? `进程 ${proc.name} 暂无日志`
-      : '没有符合过滤条件的日志'
+      ? t(lang, 'empty.processNoLog', proc.name)
+      : t(lang, 'empty.noMatch')
   }
   emptyEl.textContent = text
 }
@@ -481,7 +494,18 @@ function updateFollowBtn(): void {
 }
 
 // ---- 工具栏 / 标签 / 状态渲染 ----
+/** 静态节点文案（语言切换时刷新；动态文案由 renderToolbars/renderCount/renderStatus/renderRows 覆盖） */
+function applyLocale(): void {
+  queryInput.placeholder = t(lang, 'filter.placeholder')
+  regexText.textContent = t(lang, 'regex.label')
+  refreshProcBtn.textContent = t(lang, 'action.refreshProcesses')
+  clearDevBtn.textContent = t(lang, 'action.clearDeviceBuffer')
+  followBtn.textContent = t(lang, 'follow.latest')
+  findInput.placeholder = t(lang, 'find.placeholder')
+}
+
 function renderAll(): void {
+  applyLocale()
   renderTabs()
   renderToolbars()
   renderStatus()
@@ -556,8 +580,8 @@ function startRename(tab: HTMLElement, nameSpan: HTMLElement, index: number): vo
 
 function renderToolbars(): void {
   const session = sessionMeta()
-  deviceLabel.textContent = `设备  ${session?.selectedDevice ? deviceDisplayName(session.selectedDevice) : '无设备'}`
-  processLabel.textContent = `进程  ${session?.selectedProcess ? processDisplayName(session.selectedProcess) : '全部进程'}`
+  deviceLabel.textContent = `${t(lang, 'device.label')}  ${session?.selectedDevice ? deviceDisplayName(session.selectedDevice) : t(lang, 'device.none')}`
+  processLabel.textContent = `${t(lang, 'process.label')}  ${session?.selectedProcess ? processDisplayName(session.selectedProcess) : t(lang, 'process.all')}`
   renderLevels()
   renderCount()
 }
@@ -574,8 +598,8 @@ function renderLevels(): void {
 }
 
 function renderCount(): void {
-  countEl.textContent = `显示 ${filtered.length} / 共 ${entries.length} 条`
-  errEl.textContent = filterError ?? ''
+  countEl.textContent = t(lang, 'count.display', filtered.length, entries.length)
+  errEl.textContent = filterError ? tMsg(lang, filterError) : ''
   errEl.style.display = filterError ? '' : 'none'
 }
 
@@ -586,8 +610,8 @@ function renderPauseIcon(): void {
 function renderStatus(): void {
   const session = sessionMeta()
   const parts = [`adb: ${meta?.adbExecutable ?? ''}`]
-  if (meta?.adbError && !session?.statusMessage) parts.push(meta.adbError)
-  if (session?.statusMessage) parts.push(session.statusMessage)
+  if (meta?.adbError && !session?.statusMessage) parts.push(tMsg(lang, meta.adbError))
+  if (session?.statusMessage) parts.push(tMsg(lang, session.statusMessage))
   statusLeft.textContent = parts.join('  ·  ')
   statusRight.textContent = session?.selectedDevice ? deviceDisplayName(session.selectedDevice) : ''
 }
@@ -659,7 +683,7 @@ processDd.addEventListener('click', () => {
   const session = sessionMeta()
   openMenu(processDd, [
     {
-      label: '全部进程',
+      label: t(lang, 'process.all'),
       selected: !session?.selectedProcess,
       onPick: () => post({ type: 'selectProcess', process: null }),
     },
@@ -749,7 +773,7 @@ function renderFindCount(): void {
   findCountEl.textContent = !find.text
     ? ''
     : find.matches.length === 0
-      ? '无结果'
+      ? t(lang, 'find.noResults')
       : `${find.pos + 1}/${find.matches.length}`
 }
 

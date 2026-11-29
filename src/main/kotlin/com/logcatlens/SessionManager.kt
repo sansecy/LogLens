@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.logcatlens.adb.AdbTransport
+import com.logcatlens.i18n.Msg
+import com.logcatlens.i18n.Strings
+import com.logcatlens.i18n.msg
 import com.logcatlens.log.LogRepository
 import com.logcatlens.model.DeviceInfo
 import com.logcatlens.model.LogLevel
@@ -35,7 +38,7 @@ class SessionManager(
     var devices by mutableStateOf<List<DeviceInfo>>(emptyList())
         private set
 
-    var adbError by mutableStateOf<String?>(null)
+    var adbError by mutableStateOf<Msg?>(null)
         private set
 
     private var devicePollJob: Job? = null
@@ -107,11 +110,11 @@ class SessionManager(
                 adbError = null
                 sessions.forEach { it.onDevicesChanged(list) }
                 if (!silent) {
-                    sessions[activeIndex].statusMessage = "已刷新设备列表：${list.size} 台"
+                    sessions[activeIndex].statusMessage = msg("msg.devicesRefreshed", list.size)
                 }
             } catch (e: Exception) {
                 // 瞬时失败保留上次列表，避免把全部会话误判为设备断开
-                adbError = "adb 不可用：${e.message}"
+                adbError = msg("msg.adbUnavailable", e.message ?: "")
                 if (!silent) sessions[activeIndex].statusMessage = adbError
             }
         }
@@ -133,7 +136,7 @@ class SessionManager(
 
     private fun newSession(config: SessionConfig?): AppViewModel {
         nameCounter++
-        val name = config?.name?.takeIf { it.isNotBlank() } ?: "会话 $nameCounter"
+        val name = config?.name?.takeIf { it.isNotBlank() } ?: Strings.t("session.defaultName", nameCounter)
         val levels = config?.enabledLevels
             ?.mapNotNull { n -> LogLevel.entries.firstOrNull { it.shortName == n } }
             ?.toSet()

@@ -29,6 +29,8 @@ data class AppSettings(
     // 新版多会话字段
     val sessions: List<SessionConfig> = emptyList(),
     val activeSessionIndex: Int = 0,
+    // 界面语言偏好：auto | zh | en（旧配置无此字段时取默认 auto，随系统语言）
+    val language: String = "auto",
 )
 
 object SettingsStore {

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.logcatlens.SessionManager
+import com.logcatlens.i18n.Strings
 import com.logcatlens.log.LogFilter
 import com.logcatlens.log.LogSearch
 
@@ -123,17 +124,17 @@ fun AppRoot(manager: SessionManager) {
     }
     val findCountText = when {
         findNeedle.isEmpty() -> ""
-        matched.isEmpty() -> "无结果"
+        matched.isEmpty() -> Strings.t("find.noResults")
         else -> "${vm.findPos.coerceIn(0, matched.size - 1) + 1}/${matched.size}"
     }
 
     // 空态文案按"为什么为空"区分：未连接设备 / 已连接暂无日志 / 进程无日志 / 过滤无匹配
     val proc = vm.selectedProcess
     val emptyText = when {
-        vm.selectedDevice == null -> "等待日志…（连接设备后自动开始）"
-        entries.isEmpty() -> "已连接设备，等待日志输出…"
-        proc != null && entries.none { it.pid == proc.pid } -> "进程 ${proc.name} 暂无日志"
-        else -> "没有符合过滤条件的日志"
+        vm.selectedDevice == null -> Strings.t("empty.waiting")
+        entries.isEmpty() -> Strings.t("empty.connected")
+        proc != null && entries.none { it.pid == proc.pid } -> Strings.t("empty.processNoLog", proc.name)
+        else -> Strings.t("empty.noMatch")
     }
 
     Column(Modifier.fillMaxSize().background(LogColors.WindowBackground)) {
@@ -147,9 +148,9 @@ fun AppRoot(manager: SessionManager) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DropdownSelector(
-                label = "设备",
+                label = Strings.t("device.label"),
                 options = manager.devices.map { it.displayName to it },
-                selectedText = vm.selectedDevice?.displayName ?: "无设备",
+                selectedText = vm.selectedDevice?.displayName ?: Strings.t("device.none"),
                 minWidth = 300.dp,
                 onSelect = { vm.selectDevice(it) },
                 onExpanded = { manager.refreshDevices(silent = true) },
@@ -157,7 +158,7 @@ fun AppRoot(manager: SessionManager) {
             FlatTextField(
                 value = vm.query,
                 onValueChange = { vm.query = it },
-                placeholder = "过滤：tag:xxx  msg:xxx  pid:123  -tag:排除  \"纯文本\"（空格分隔多条件 AND）",
+                placeholder = Strings.t("filter.placeholder"),
                 modifier = Modifier.weight(1f),
             )
             Checkbox(
@@ -165,7 +166,7 @@ fun AppRoot(manager: SessionManager) {
                 onCheckedChange = { vm.regexMode = it },
                 colors = CheckboxDefaults.colors(checkedColor = LogColors.Accent),
             )
-            Text("正则", color = LogColors.Foreground, fontSize = 12.sp)
+            Text(Strings.t("regex.label"), color = LogColors.Foreground, fontSize = 12.sp)
         }
 
         // ---- 第二行：进程 + 级别 + 计数 ----
@@ -177,26 +178,44 @@ fun AppRoot(manager: SessionManager) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val processOptions = remember(vm.processes) {
-                listOf("全部进程" to null as com.logcatlens.model.ProcessInfo?) +
+            // remember 键带上 Strings.pref：切换语言时重建选项文案
+            val processOptions = remember(vm.processes, Strings.pref) {
+                listOf(Strings.t("process.all") to null as com.logcatlens.model.ProcessInfo?) +
                     vm.processes.take(1000).map { it.displayName to it }
             }
             DropdownSelector(
-                label = "进程",
+                label = Strings.t("process.label"),
                 options = processOptions,
-                selectedText = vm.selectedProcess?.displayName ?: "全部进程",
+                selectedText = vm.selectedProcess?.displayName ?: Strings.t("process.all"),
                 minWidth = 190.dp,
                 onSelect = { vm.selectProcess(it) },
                 onExpanded = { vm.refreshProcesses() },
                 dense = true,
             )
-            ChipButton("刷新进程") { vm.refreshProcesses() }
-            ChipButton("清设备缓冲") { vm.clearDeviceBuffer() }
+            ChipButton(Strings.t("action.refreshProcesses")) { vm.refreshProcesses() }
+            ChipButton(Strings.t("action.clearDeviceBuffer")) { vm.clearDeviceBuffer() }
             Spacer(Modifier.weight(1f))
             Text(
-                "显示 ${filtered.size} / 共 ${entries.size} 条",
+                Strings.t("count.display", filtered.size, entries.size),
                 color = LogColors.ForegroundDim,
                 fontSize = 11.sp,
+            )
+            // 语言切换：auto（跟随系统）/ 中文 / English
+            DropdownSelector(
+                label = Strings.t("lang.label"),
+                options = listOf(
+                    Strings.t("lang.auto") to "auto",
+                    Strings.t("lang.zh") to "zh",
+                    Strings.t("lang.en") to "en",
+                ),
+                selectedText = when (Strings.pref) {
+                    "zh" -> Strings.t("lang.zh")
+                    "en" -> Strings.t("lang.en")
+                    else -> Strings.t("lang.auto")
+                },
+                minWidth = 130.dp,
+                onSelect = { Strings.pref = it },
+                dense = true,
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(LogColors.Divider))
@@ -251,7 +270,8 @@ fun AppRoot(manager: SessionManager) {
 
         // ---- 底部状态栏 ----
         StatusBar(
-            leftText = "adb: ${vm.transport.adbExecutable}" + (vm.statusMessage?.let { "  ·  $it" } ?: ""),
+            leftText = "adb: ${vm.transport.adbExecutable}" +
+                (vm.statusMessage?.let { "  ·  " + Strings.t(it) } ?: ""),
             rightText = vm.selectedDevice?.displayName,
         )
     }

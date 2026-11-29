@@ -1,0 +1,9 @@
+{
+  "ext.description": "Android logcat viewer: multi-session tabs, process following, Android Studio style filter syntax",
+  "cmd.open.title": "Open Log Panel",
+  "config.adbPath": "Path to the adb executable. Leave empty to auto-detect via `ANDROID_HOME` / the default SDK location / `PATH`. Takes effect after a window reload.",
+  "config.language": "UI language: `auto` follows the VS Code display language; `zh` = Chinese; `en` = English. Changes apply immediately.",
+  "config.language.auto": "Follow VS Code display language",
+  "config.language.zh": "Chinese",
+  "config.language.en": "English"
+}

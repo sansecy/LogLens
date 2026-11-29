@@ -41,6 +41,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.logcatlens.adb.AdbProcessTransport
 import com.logcatlens.adb.AdbTransport
 import com.logcatlens.adb.AdblibTransport
+import com.logcatlens.i18n.Strings
 import com.logcatlens.settings.AppSettings
 import com.logcatlens.settings.SettingsStore
 import com.logcatlens.ui.AppRoot
@@ -58,6 +59,8 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(runSmoke())
     }
     val settings = SettingsStore.load()
+    // 语言偏好要在任何会话/文案产生前生效（迁移合成的会话名按当前语言取名）
+    Strings.pref = settings.language
     application {
         val scope = rememberCoroutineScope()
         val manager = remember {
@@ -82,6 +85,7 @@ fun main(args: Array<String>) {
                     windowHeight = windowState.size.height.value.toDouble(),
                     sessions = snapshot,
                     activeSessionIndex = manager.activeIndex,
+                    language = Strings.pref,
                 )
             )
             manager.dispose()

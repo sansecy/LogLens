@@ -10,12 +10,13 @@
  * 导出时宿主用相同模块重过滤，两端结果必然一致。
  */
 import { LogEntry, LogLevel } from './LogEntry'
+import { Msg, msg } from './Strings'
 
 export type EntryMatcher = (entry: LogEntry) => boolean
 
 export type FilterResult =
   | { kind: 'valid'; matcher: EntryMatcher }
-  | { kind: 'invalid'; message: string }
+  | { kind: 'invalid'; message: Msg }
 
 const INT_PATTERN = /^-?\d+$/
 
@@ -34,11 +35,11 @@ export function parseQuery(query: string, regexMode: boolean): FilterResult {
     let predicate: EntryMatcher | null
     try {
       predicate = parseToken(body, regexMode)
-    } catch (e) {
-      return { kind: 'invalid', message: e instanceof Error ? e.message : String(e) }
+    } catch {
+      return { kind: 'invalid', message: msg('filter.invalidRegex', body) }
     }
     if (!predicate) {
-      return { kind: 'invalid', message: `无法解析条件: ${body}（支持 tag:/msg:/pid: 或纯文本）` }
+      return { kind: 'invalid', message: msg('filter.unparsedCondition', body) }
     }
     predicates.push(predicate)
     negations.push(negated)
@@ -139,7 +140,7 @@ function stringPredicate(
     try {
       regex = new RegExp(value, 'i')
     } catch {
-      throw new Error(`非法正则: ${value}`)
+      throw new Error(`invalid regex: ${value}`)
     }
     return entry => regex.test(field(entry))
   }

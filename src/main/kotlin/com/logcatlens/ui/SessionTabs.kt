@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.logcatlens.SessionManager
+import com.logcatlens.i18n.Strings
 
 /**
  * AS 风格的会话标签栏：单击切换、双击重命名、右侧 × 关闭，末尾 + 新增。
@@ -160,7 +161,7 @@ private fun RenameDialog(
     var draft by remember { mutableStateOf(initialName) }
     Dialog(
         onCloseRequest = onDismiss,
-        title = "重命名会话",
+        title = Strings.t("rename.title"),
     ) {
         Column(Modifier.background(LogColors.Panel).padding(16.dp)) {
             FlatTextField(
@@ -173,9 +174,9 @@ private fun RenameDialog(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text("取消", color = LogColors.ForegroundDim) }
+                TextButton(onClick = onDismiss) { Text(Strings.t("rename.cancel"), color = LogColors.ForegroundDim) }
                 TextButton(onClick = { if (draft.isNotBlank()) onConfirm(draft.trim()) }) {
-                    Text("确定", color = LogColors.Accent)
+                    Text(Strings.t("rename.ok"), color = LogColors.Accent)
                 }
             }
         }

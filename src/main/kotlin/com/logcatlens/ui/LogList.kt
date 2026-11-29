@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.logcatlens.i18n.Strings
 import com.logcatlens.log.LogSearch
 import com.logcatlens.model.LogEntry
 
@@ -256,7 +257,7 @@ fun LogList(
                     .clickable { onAutoScrollChange(true) },
             ) {
                 Text(
-                    "↓ 跟随最新",
+                    Strings.t("follow.latest"),
                     color = LogColors.Foreground,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
