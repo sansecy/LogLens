@@ -41,6 +41,23 @@ jobs:
         working-directory: vscode-plugin
         run: npx @vscode/vsce package --no-dependencies
 
+      - name: 清理与 tag 版本不符的旧产物（tag 重指向场景；无既有 Release 则跳过）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if [ -n "$existing" ]; then
+            ver="${TAG#v}"
+            echo "$existing" \
+              | grep -E '^(LogLens-|logcatlens-)[0-9]+\.[0-9]+\.[0-9]+\.(dmg|pkg|exe|msi|vsix)$' \
+              | grep -v -- "-${ver}\." \
+              | while IFS= read -r name; do
+                  echo "删除过期产物: $name"
+                  gh release delete-asset "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes
+                done
+          fi
+
       - name: 创建 Release 并上传产物（已存在则跳过创建，仅补传）
         env:
           GH_TOKEN: ${{ github.token }}

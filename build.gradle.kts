@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.logcatlens"
-version = "1.0.3"
+version = "1.0.4"
 
 repositories {
     mavenCentral()
@@ -106,7 +106,7 @@ compose.desktop {
                 })
             )
             packageName = "LogLens"
-            packageVersion = "1.0.3"
+            packageVersion = "1.0.4"
             vendor = "LogLens"
 
             if (isMacOs) {

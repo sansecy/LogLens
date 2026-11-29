@@ -41,6 +41,15 @@ jobs:
         working-directory: vscode-plugin
         run: npm ci
 
-      - name: 发布当前 package.json 版本到 Marketplace
+      - name: 发布当前 package.json 版本到 Marketplace（已存在同版本则跳过，保证重跑幂等）
         working-directory: vscode-plugin
-        run: npx @vscode/vsce publish --oidc
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          PUBLISHED=$(npx @vscode/vsce show sansecy.logcatlens --json 2>/dev/null \
+            | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).versions[0].version)}catch(e){console.log('')}})" \
+            || true)
+          if [ "$PUBLISHED" = "$VERSION" ]; then
+            echo "Marketplace 已存在版本 $VERSION，跳过重复发布"
+          else
+            npx @vscode/vsce publish --oidc
+          fi
