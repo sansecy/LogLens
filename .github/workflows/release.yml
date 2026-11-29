@@ -2,9 +2,9 @@
 # Compose Desktop 打包不支持交叉平台：macOS 产物跑 macos-latest，Windows 产物跑 windows-latest
 # 产物：dmg + pkg（Apple Silicon）、exe + msi（x64）、插件 vsix（平台无关）
 #
-# 注意：重指向（删了再推）tag 时，GitHub 会在删除后约 5 分钟异步级联删除"当时存在或
-# 随后创建"的同 tag 名 Release——重跑工作流新建的 Release 会被迟到的级联删掉。
-# 正确姿势：删 tag 后至少等 5-10 分钟再重推，让级联先落空。
+# 注意：删除 tag 会把已发布的 Release 转为草稿（draft）——草稿对公开 API/页面不可见，
+# 但后续重推 tag 触发的运行用 GITHUB_TOKEN 仍能看到它并只做补传，Release 会一直停留在
+# 草稿态。因此末尾用 gh release edit --draft=false 强制发布；重指向 tag 删了重推即可。
 name: 桌面版 Release
 
 on:
@@ -85,6 +85,12 @@ jobs:
             功能与安装说明见 [README](https://github.com/${GITHUB_REPOSITORY}#readme)。" \
               "${files[@]}"
           fi
+
+      - name: 确保 Release 为发布态（tag 删除会把既有 Release 转为草稿）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
   # ---- Windows：exe / msi（jpackage 需要 WiX，GitHub 托管 Windows Runner 已预装）----
   windows:
