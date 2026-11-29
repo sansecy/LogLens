@@ -358,6 +358,46 @@ body {
 }
 .follow-btn:hover { background: var(--accent-dim); }
 
+/* ---- 查找栏（Ctrl+F）：浮动在日志区右上，浏览器查找样式 ---- */
+.find-bar {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 20;
+}
+.find-input {
+  width: 220px;
+  height: 24px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 0 6px;
+  outline: none;
+}
+.find-input:focus { border-color: var(--focus); }
+.find-input::placeholder { color: var(--placeholder); }
+.find-count {
+  color: var(--dim);
+  font-size: 11px;
+  font-family: -apple-system, "Segoe UI", sans-serif;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+.find-btn { width: 20px; height: 20px; font-size: 12px; }
+
+/* 命中词高亮：普通命中暗黄底，当前命中行内蓝底（Darcula 搜索配色） */
+.search-hit { background: #4A4123; }
+.search-hit.current { background: #5986C2; color: #F0F0F0; }
+
 /* ---- 状态栏 ---- */
 .statusbar {
   display: flex;

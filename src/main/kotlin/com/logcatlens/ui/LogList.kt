@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.logcatlens.log.LogSearch
 import com.logcatlens.model.LogEntry
 
 /** 列宽常量（AS 同款结构：时间 | PID-TID | TAG | 包名 | 级别块 | 消息） */
@@ -55,20 +56,74 @@ private val ContinuationIndent =
 /** 匹配 http/https 链接，排除常见中英文标点与括号 */
 private val UrlPattern = Regex("https?://[^\\s<>\"'，。；！？（）【】]+", RegexOption.IGNORE_CASE)
 
-/** 把消息中的 URL 标成蓝色下划线，并挂上可点击的 URL 注解 */
-private fun annotatedMessage(text: String, baseColor: Color): AnnotatedString = buildAnnotatedString {
+/** 把消息中的 URL 标成蓝色下划线，并挂上可点击的 URL 注解；查找命中段套底色 */
+private fun annotatedMessage(
+    text: String,
+    baseColor: Color,
+    highlightQuery: String?,
+    isCurrentFind: Boolean,
+): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(color = baseColor, fontFamily = MonoFont)) {
+        if (highlightQuery.isNullOrEmpty()) {
+            appendUrls(text)
+            return@withStyle
+        }
+        var cursor = 0
+        for (range in LogSearch.ranges(text, highlightQuery)) {
+            if (range.first > cursor) appendUrls(text.substring(cursor, range.first))
+            appendHits(
+                text.substring(range.first, range.last + 1),
+                if (isCurrentFind) LogColors.SearchHighlightCurrent else LogColors.SearchHighlight,
+            )
+            cursor = range.last + 1
+        }
+        if (cursor < text.length) appendUrls(text.substring(cursor))
+    }
+}
+
+/** 一段命中文本：套查找底色，段内 URL 保持链接样式与点击注解 */
+private fun AnnotatedString.Builder.appendHits(segment: String, background: Color) {
+    withStyle(SpanStyle(background = background, fontFamily = MonoFont)) {
+        appendUrls(segment)
+    }
+}
+
+private fun AnnotatedString.Builder.appendUrls(segment: String) {
+    var cursor = 0
+    UrlPattern.findAll(segment).forEach { match ->
+        append(segment.substring(cursor, match.range.first))
+        val start = length
+        pushStyle(SpanStyle(color = LogColors.Link, fontFamily = MonoFont, textDecoration = TextDecoration.Underline))
+        addStringAnnotation("URL", match.value, start, start + match.value.length)
+        append(match.value)
+        pop()
+        cursor = match.range.last + 1
+    }
+    append(segment.substring(cursor))
+}
+
+/** 简单文本 + 查找底色（tag 列用，不处理 URL） */
+private fun annotatedWithHits(
+    text: String,
+    baseColor: Color,
+    highlightQuery: String,
+    isCurrentFind: Boolean,
+): AnnotatedString = buildAnnotatedString {
     withStyle(SpanStyle(color = baseColor, fontFamily = MonoFont)) {
         var cursor = 0
-        UrlPattern.findAll(text).forEach { match ->
-            append(text.substring(cursor, match.range.first))
-            val start = length
-            pushStyle(SpanStyle(color = LogColors.Link, fontFamily = MonoFont, textDecoration = TextDecoration.Underline))
-            addStringAnnotation("URL", match.value, start, start + match.value.length)
-            append(match.value)
-            pop()
-            cursor = match.range.last + 1
+        for (range in LogSearch.ranges(text, highlightQuery)) {
+            if (range.first > cursor) append(text.substring(cursor, range.first))
+            withStyle(
+                SpanStyle(
+                    background = if (isCurrentFind) LogColors.SearchHighlightCurrent else LogColors.SearchHighlight,
+                    fontFamily = MonoFont,
+                ),
+            ) {
+                append(text.substring(range.first, range.last + 1))
+            }
+            cursor = range.last + 1
         }
-        append(text.substring(cursor))
+        if (cursor < text.length) append(text.substring(cursor))
     }
 }
 
@@ -83,10 +138,18 @@ private fun openInBrowser(url: String) {
     }
 }
 
-/** 日志正文：URL 显示为蓝色下划线，点击调用浏览器 */
+/** 日志正文：URL 显示为蓝色下划线，点击调用浏览器；查找词命中段套底色 */
 @Composable
-private fun MessageText(text: String, color: Color, modifier: Modifier = Modifier) {
-    val annotated = remember(text, color) { annotatedMessage(text, color) }
+private fun MessageText(
+    text: String,
+    color: Color,
+    highlightQuery: String?,
+    isCurrentFind: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = remember(text, color, highlightQuery, isCurrentFind) {
+        annotatedMessage(text, color, highlightQuery, isCurrentFind)
+    }
     ClickableText(
         text = annotated,
         style = TextStyle(fontFamily = MonoFont, fontSize = LogFontSize, color = color),
@@ -104,6 +167,9 @@ private fun MessageText(text: String, color: Color, modifier: Modifier = Modifie
  * - 跟随开启：新日志到货自动钉底（底部对齐）
  * - 用户上滚（任意幅度）：自动暂停跟随；期间新日志继续收集在列表尾部，视图完全静止
  * - 恢复跟随只能通过"↓ 跟随最新"按钮或"自动滚动"开关，程序不再触发任何其他自动滚动
+ *
+ * 查找定位：[findTarget] 非空时把当前命中行滚动到视口垂直居中并暂停跟随；
+ * [highlightQuery] 非空时对 tag/message 中的命中词套底色（当前命中行用高亮色）。
  */
 @Composable
 fun LogList(
@@ -113,6 +179,8 @@ fun LogList(
     onAutoScrollChange: (Boolean) -> Unit,
     packages: Map<Int, String>,
     modifier: Modifier = Modifier,
+    highlightQuery: String? = null,
+    findTarget: Pair<Long, Int>? = null,
 ) {
     val listState = rememberLazyListState()
     val autoScroll = isAutoScrollEnabled()
@@ -141,6 +209,17 @@ fun LogList(
         }
     }
 
+    // 查找定位：当前命中行滚动到视口垂直居中；跳转即暂停自动跟随（对齐上滚暂停）
+    LaunchedEffect(findTarget) {
+        val (_, index) = findTarget ?: return@LaunchedEffect
+        if (index < 0 || index >= entries.size) return@LaunchedEffect
+        if (readAutoScroll()) onAutoScrollChangeState(false)
+        val info = listState.layoutInfo
+        val viewportH = info.viewportEndOffset - info.viewportStartOffset
+        val itemH = info.visibleItemsInfo.firstOrNull()?.size ?: 0
+        listState.scrollToItem(index, scrollOffset = -(viewportH - itemH) / 2)
+    }
+
     Box(modifier.fillMaxSize()) {
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -155,7 +234,12 @@ fun LogList(
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection)) {
                     // 缓冲区裁剪时按条目 ID 保留当前可见行。
                     items(entries, key = { it.id }) { entry ->
-                        LogRow(entry, packagesState)
+                        LogRow(
+                            entry,
+                            packagesState,
+                            highlightQuery,
+                            isCurrentFind = highlightQuery != null && entry.id == findTarget?.first,
+                        )
                     }
                 }
             }
@@ -183,7 +267,12 @@ fun LogList(
 }
 
 @Composable
-private fun LogRow(entry: LogEntry, packages: Map<Int, String>) {
+private fun LogRow(
+    entry: LogEntry,
+    packages: Map<Int, String>,
+    highlightQuery: String?,
+    isCurrentFind: Boolean,
+) {
     val background = if (entry.isCrashStart) LogColors.CrashRowBackground else LogColors.LogBackground
     Row(
         modifier = Modifier
@@ -197,6 +286,8 @@ private fun LogRow(entry: LogEntry, packages: Map<Int, String>) {
             MessageText(
                 text = entry.message,
                 color = LogColors.messageColor(entry.level),
+                highlightQuery = highlightQuery,
+                isCurrentFind = isCurrentFind,
                 modifier = Modifier.padding(start = ContinuationIndent),
             )
         } else {
@@ -218,15 +309,26 @@ private fun LogRow(entry: LogEntry, packages: Map<Int, String>) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                entry.tag,
-                color = TagColor,
-                fontFamily = MonoFont,
-                fontSize = LogFontSize,
-                modifier = Modifier.width(TagColWidth),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (highlightQuery == null) {
+                Text(
+                    entry.tag,
+                    color = TagColor,
+                    fontFamily = MonoFont,
+                    fontSize = LogFontSize,
+                    modifier = Modifier.width(TagColWidth),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    annotatedWithHits(entry.tag, TagColor, highlightQuery, isCurrentFind),
+                    fontFamily = MonoFont,
+                    fontSize = LogFontSize,
+                    modifier = Modifier.width(TagColWidth),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 packages[entry.pid] ?: "",
                 color = LogColors.PackageColor,
@@ -256,6 +358,8 @@ private fun LogRow(entry: LogEntry, packages: Map<Int, String>) {
             MessageText(
                 text = entry.message,
                 color = LogColors.messageColor(entry.level),
+                highlightQuery = highlightQuery,
+                isCurrentFind = isCurrentFind,
             )
         }
     }

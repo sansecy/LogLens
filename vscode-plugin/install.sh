@@ -41,5 +41,5 @@ echo "==> 安装 $VSIX"
 
 # ---- 校验安装结果 ----
 echo "==> 安装结果:"
-"$CODE" --list-extensions --show-versions | grep -i loglens
+"$CODE" --list-extensions --show-versions | grep -i logcatlens
 echo "==> 完成。正在运行的 VS Code 窗口需执行 Developer: Reload Window 后生效。"

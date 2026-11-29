@@ -68,6 +68,26 @@ class AppViewModel(
     var autoScroll by mutableStateOf(autoScroll)
     var statusMessage by mutableStateOf<String?>(null)
 
+    // ---- 查找栏（Ctrl+F 独立查找：不隐藏行，高亮+跳转定位；瞬态不进 SessionConfig） ----
+    var findOpen by mutableStateOf(false)
+    var findQuery by mutableStateOf("")
+    /** 当前命中在匹配行列表中的序号 */
+    var findPos by mutableStateOf(0)
+
+    fun openFind() {
+        findOpen = true
+    }
+
+    fun closeFind() {
+        findOpen = false
+        findQuery = ""
+        findPos = 0
+    }
+
+    fun toggleFind() {
+        if (findOpen) closeFind() else openFind()
+    }
+
     private var logJob: Job? = null
     private var followJob: Job? = null
 

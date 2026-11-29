@@ -6,6 +6,7 @@
  * - 虚拟滚动用固定行高 + 不换行窗口渲染（与 AS 一致，长消息横向滚动）
  */
 import { applyFilter, parseQuery } from '../core/LogFilter'
+import { findMatchedIndices, matchRanges } from '../core/LogSearch'
 import {
   ALL_LEVELS,
   deviceDisplayName,
@@ -111,6 +112,18 @@ let viewportH = 0
 /** 标签双击判定：记录上次点击的标签索引与时间（毫秒，同桌面版） */
 let lastClick = { index: -1, time: 0 }
 
+// ---- 查找栏状态（Ctrl+F 独立查找：不隐藏行，高亮+跳转定位；瞬态不回传宿主） ----
+const find = {
+  open: false,
+  text: '',
+  /** 命中行在 filtered 中的下标 */
+  matches: [] as number[],
+  /** 当前命中在 matches 中的序号（-1=无） */
+  pos: -1,
+  /** 当前命中行 entry.id（行内高亮加深用） */
+  currentRowId: -1,
+}
+
 function sessionMeta(): SessionMeta | null {
   return meta?.sessions[meta.activeIndex] ?? null
 }
@@ -169,6 +182,7 @@ row2.append(countEl, errEl)
 
 const divider1 = el('div', 'divider')
 
+const searchBtn = el('div', 'icon-btn', '🔍')
 const clearBtn = el('div', 'icon-btn', '🗑')
 const pauseBtn = el('div', 'icon-btn', '⏸')
 const exportBtn = el('div', 'icon-btn', '⇩')
@@ -176,7 +190,7 @@ const refreshBtn = el('div', 'icon-btn', '⟳')
 const sideSpacer = el('div', 'spacer')
 const followTopBtn = el('div', 'icon-btn', '⇓')
 const sidebar = el('div', 'sidebar')
-sidebar.append(clearBtn, pauseBtn, exportBtn, refreshBtn, sideSpacer, followTopBtn)
+sidebar.append(searchBtn, clearBtn, pauseBtn, exportBtn, refreshBtn, sideSpacer, followTopBtn)
 
 const scroller = el('div', 'scroller')
 const vspace = el('div', 'vspace')
@@ -185,8 +199,21 @@ scroller.append(vspace, rowsEl)
 const emptyEl = el('div', 'empty', '等待日志…（连接设备后自动开始）')
 const followBtn = el('div', 'follow-btn', '↓ 跟随最新')
 followBtn.style.display = 'none'
+
+// 查找栏：浮动在日志区右上（浏览器查找样式），不参与过滤、不隐藏行
+const findInput = document.createElement('input')
+findInput.className = 'find-input'
+findInput.placeholder = '查找（Enter 下一个，Shift+Enter 上一个）'
+const findCountEl = el('span', 'find-count')
+const findPrevBtn = el('div', 'icon-btn find-btn', '↑')
+const findNextBtn = el('div', 'icon-btn find-btn', '↓')
+const findCloseBtn = el('div', 'icon-btn find-btn', '×')
+const findBar = el('div', 'find-bar')
+findBar.append(findInput, findCountEl, findPrevBtn, findNextBtn, findCloseBtn)
+findBar.style.display = 'none'
+
 const logArea = el('div', 'log-area')
-logArea.append(scroller, emptyEl, followBtn)
+logArea.append(scroller, emptyEl, followBtn, findBar)
 
 const main = el('div', 'main')
 main.append(sidebar, logArea)
@@ -302,6 +329,7 @@ function recompute(): void {
     const newIndex = filtered.findIndex(e => e.id === anchorId)
     if (newIndex >= 0) setScrollTop(newIndex * ROW_H)
   }
+  refreshFindMatches()
   renderRows()
   renderCount()
 }
@@ -356,28 +384,30 @@ function renderRows(): void {
 function buildRow(entry: LogEntry): HTMLElement {
   const row = el('div', 'log-row')
   if (isCrashStart(entry)) row.classList.add('crash')
+  const isCurrent = entry.id === find.currentRowId
   const msgClass = `msg-${entry.level}`
   if (entry.isContinuation) {
     // 多行消息续行：缩进对齐到消息列（AS 同款）
     const msg = el('div', `cell c-msg ${msgClass}`)
     msg.style.paddingLeft = `${CONT_INDENT}px`
-    renderMessage(msg, entry.message)
+    renderCellText(msg, entry.message, isCurrent)
     row.appendChild(msg)
   } else {
     const time = el('div', 'cell c-time', entry.timeText)
     const pidtid = el('div', 'cell c-pidtid', `${entry.pid}-${entry.tid}`)
-    const tag = el('div', 'cell c-tag', entry.tag)
+    const tag = el('div', 'cell c-tag')
     const pkg = el('div', 'cell c-pkg', sessionMeta()?.packages[entry.pid] ?? '')
     const lvl = el('div', `cell c-level lvl-${entry.level}`, entry.level)
     const msg = el('div', `cell c-msg ${msgClass}`)
-    renderMessage(msg, entry.message)
+    renderCellText(tag, entry.tag, isCurrent)
+    renderCellText(msg, entry.message, isCurrent)
     row.append(time, pidtid, tag, pkg, el('div', 'c-gap1'), lvl, el('div', 'c-gap2'), msg)
   }
   return row
 }
 
 /** 消息中的 URL 标成蓝色下划线，点击交由宿主用系统浏览器打开 */
-function renderMessage(target: HTMLElement, text: string): void {
+function renderUrlInto(target: HTMLElement, text: string): void {
   URL_PATTERN.lastIndex = 0
   let cursor = 0
   for (const match of text.matchAll(URL_PATTERN)) {
@@ -388,6 +418,24 @@ function renderMessage(target: HTMLElement, text: string): void {
     cursor = start + match[0].length
   }
   if (cursor < text.length) target.appendChild(document.createTextNode(text.slice(cursor)))
+}
+
+/** 按查找词分段渲染：命中段包 search-hit（当前命中行加深），段内 URL 渲染保持不变 */
+function renderCellText(target: HTMLElement, text: string, isCurrentRow: boolean): void {
+  const ranges = find.text ? matchRanges(text, find.text) : []
+  if (ranges.length === 0) {
+    renderUrlInto(target, text)
+    return
+  }
+  let cursor = 0
+  for (const r of ranges) {
+    if (r.start > cursor) renderUrlInto(target, text.slice(cursor, r.start))
+    const hit = el('span', isCurrentRow ? 'search-hit current' : 'search-hit')
+    renderUrlInto(hit, text.slice(r.start, r.end))
+    target.appendChild(hit)
+    cursor = r.end
+  }
+  if (cursor < text.length) renderUrlInto(target, text.slice(cursor))
 }
 
 function setScrollTop(value: number): void {
@@ -655,6 +703,118 @@ regexBox.addEventListener('change', () => {
   scheduleRecompute()
   postViewState()
 })
+
+// ---- 查找栏：纯文本大小写不敏感，命中行跳转定位（不改变过滤结果） ----
+
+/** 重建命中行下标：过滤/日志变化后自动调用（recompute 内，随后统一 renderRows） */
+function refreshFindMatches(opts?: { jump?: boolean }): void {
+  if (!find.text) {
+    find.matches = []
+    find.pos = -1
+    find.currentRowId = -1
+  } else {
+    find.matches = findMatchedIndices(filtered, find.text)
+    if (find.matches.length === 0) {
+      find.pos = -1
+      find.currentRowId = -1
+    } else {
+      // 数据/过滤变化后位置失配（命中行被裁剪等）→ 钳制到有效范围
+      if (find.pos < 0 || find.pos >= find.matches.length) find.pos = 0
+      find.currentRowId = filtered[find.matches[find.pos]].id
+      if (opts?.jump) jumpToCurrent()
+    }
+  }
+  renderFindCount()
+}
+
+/** 当前命中行滚动到视口垂直居中；跳转即暂停自动跟随（对齐上滚暂停） */
+function jumpToCurrent(): void {
+  const idx = find.matches[find.pos]
+  if (idx === undefined) return
+  if (view.autoScroll) setAutoScroll(false)
+  const max = Math.max(0, filtered.length * ROW_H - viewportH)
+  setScrollTop(Math.min(max, Math.max(0, idx * ROW_H - (viewportH - ROW_H) / 2)))
+  renderRows()
+}
+
+function stepFind(dir: 1 | -1): void {
+  if (find.matches.length === 0) return
+  find.pos = (find.pos + dir + find.matches.length) % find.matches.length
+  find.currentRowId = filtered[find.matches[find.pos]].id
+  renderFindCount()
+  jumpToCurrent()
+}
+
+function renderFindCount(): void {
+  findCountEl.textContent = !find.text
+    ? ''
+    : find.matches.length === 0
+      ? '无结果'
+      : `${find.pos + 1}/${find.matches.length}`
+}
+
+function openFind(): void {
+  closeMenu()
+  find.open = true
+  findBar.style.display = 'flex'
+  findInput.value = find.text
+  renderFindCount()
+  findInput.focus()
+  findInput.select()
+}
+
+function closeFind(): void {
+  find.open = false
+  find.text = ''
+  find.matches = []
+  find.pos = -1
+  find.currentRowId = -1
+  findBar.style.display = 'none'
+  findCountEl.textContent = ''
+  renderRows()
+}
+
+searchBtn.addEventListener('click', () => (find.open ? closeFind() : openFind()))
+findPrevBtn.addEventListener('click', () => stepFind(-1))
+findNextBtn.addEventListener('click', () => stepFind(1))
+findCloseBtn.addEventListener('click', () => closeFind())
+
+findInput.addEventListener('input', () => {
+  find.text = findInput.value
+  find.pos = 0 // 新词从第一个命中开始定位
+  refreshFindMatches({ jump: true })
+})
+
+// 捕获段全局快捷键：Ctrl/Cmd+F 打开；Esc 关闭；Enter/↑/↓ 仅在查找输入框内导航。
+// stopImmediatePropagation 尽量压过 VS Code 自带的 webview 查找（编辑器标签页入口），
+// 若某些版本仍弹出原生查找，Esc 关闭后用侧边栏 🔍 按钮即可。
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    openFind()
+    return
+  }
+  if (!find.open) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    closeFind()
+    return
+  }
+  if (document.activeElement === findInput) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      stepFind(e.shiftKey ? -1 : 1)
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      stepFind(1)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      stepFind(-1)
+    }
+  }
+}, true)
 
 // ---- 视图状态回传（宿主持久化用） ----
 let viewStateTimer: ReturnType<typeof setTimeout> | null = null

@@ -26,6 +26,12 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.FrameWindowScope
@@ -87,6 +93,26 @@ fun main(args: Array<String>) {
             state = windowState,
             undecorated = isMacOs,
             resizable = true,
+            // 窗口级快捷键（预览段先于界面内控件）：Ctrl/Cmd+F 打开查找栏，Esc 关闭。
+            // 查找输入框内的 Enter/↑/↓ 由查找栏自己的 onPreviewKeyEvent 处理
+            onPreviewKeyEvent = { event ->
+                val vm = manager.activeSession
+                when {
+                    event.type == KeyEventType.KeyDown &&
+                        event.key == Key.F &&
+                        (event.isCtrlPressed || event.isMetaPressed) -> {
+                        vm.openFind()
+                        true
+                    }
+                    event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Escape &&
+                        vm.findOpen -> {
+                        vm.closeFind()
+                        true
+                    }
+                    else -> false
+                }
+            },
         ) {
             Column(Modifier.fillMaxSize().background(LogColors.WindowBackground)) {
                 if (isMacOs) {

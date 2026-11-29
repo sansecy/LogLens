@@ -36,6 +36,8 @@ object LogColors {
     val AccentDim = Color(0xFF3D4753)
     val Selection = Color(0xFF3D4753)
     val SearchHighlight = Color(0xFF4A4123)
+    /** 当前命中的搜索结果背景（IntelliJ 新 UI 同款蓝色），供查找栏定位行区分 */
+    val SearchHighlightCurrent = Color(0xFF5986C2)
     val ErrorText = Color(0xFFF75A62)
     val CrashRowBackground = Color(0xFF4A2E2E)
     val StatusBar = Color(0xFF3C3F41)
